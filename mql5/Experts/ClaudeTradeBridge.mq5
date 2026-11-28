@@ -8,7 +8,8 @@
 //| bridge answers with a file the timer picks up. If the bridge is  |
 //| down, trades queue in the inbox and are reviewed when it starts. |
 //+------------------------------------------------------------------+
-#property copyright "Vladimir Mechsheryakov"
+#property copyright "github.com/vladimir120307-droid"
+#property link      "https://github.com/vladimir120307-droid/mt5-claude-bridge"
 #property version   "1.00"
 #property description "Closed trades to the Claude review bridge, reviews back on a chart panel."
 
@@ -176,8 +177,10 @@ string ClosedTradeJson(const ulong deal)
    long   close_ms=HistoryDealGetInteger(deal,DEAL_TIME_MSC);
    long   reason  =HistoryDealGetInteger(deal,DEAL_REASON);
    string comment =HistoryDealGetString(deal,DEAL_COMMENT);
-//--- the opening deal of the same position: entry price, time and its commission
-   double open_price=0.0, open_comm=0.0;
+//--- the opening deal of the same position: entry price, time, commission and the stop it opened with.
+//--- DEAL_SL of the closing deal is the stop at the moment of closing, which a trailing stop has moved,
+//--- so R is measured against the opening stop and the closing one is sent alongside it.
+   double open_price=0.0, open_comm=0.0, open_sl=0.0, open_tp=0.0;
    long   open_ms=close_ms;
    if(HistorySelectByPosition(pos_id))
      {
@@ -190,6 +193,8 @@ string ClosedTradeJson(const ulong deal)
             open_price=HistoryDealGetDouble(d,DEAL_PRICE);
             open_ms   =HistoryDealGetInteger(d,DEAL_TIME_MSC);
             open_comm =HistoryDealGetDouble(d,DEAL_COMMISSION);
+            open_sl   =HistoryDealGetDouble(d,DEAL_SL);
+            open_tp   =HistoryDealGetDouble(d,DEAL_TP);
             break;
            }
         }
@@ -215,8 +220,10 @@ string ClosedTradeJson(const ulong deal)
           +JNum("profit",profit,2)
           +JNum("commission",comm+open_comm,2)
           +JNum("swap",swp,2)
-          +JNum("sl",sl,digits)
-          +JNum("tp",tp,digits)
+          +JNum("sl",(open_sl>0.0) ? open_sl : sl,digits)
+          +JNum("tp",(open_tp>0.0) ? open_tp : tp,digits)
+          +JNum("sl_close",sl,digits)
+          +JNum("tp_close",tp,digits)
           +JStr("reason",ReasonText(reason))
           +JInt("magic",magic)
           +JStr("comment",comment)

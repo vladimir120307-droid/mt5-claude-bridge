@@ -34,13 +34,15 @@ class ClosedTrade:
     profit: float
     commission: float
     swap: float
-    sl: float              # 0 when the position had no stop
+    sl: float              # the stop the position opened with; 0 when it had none
     tp: float
     reason: str            # what closed it: sl, tp, client, expert, so (stop out) ...
     magic: int
     comment: str
     account: int
     server: str
+    sl_close: float = 0.0  # the stop when it closed (a trailing stop moves it)
+    tp_close: float = 0.0
 
     @property
     def net(self) -> float:
@@ -106,6 +108,8 @@ def parse_event(data) -> ClosedTrade:
             comment=str(data.get("comment", "")),
             account=int(data.get("account", 0)),
             server=str(data.get("server", "")),
+            sl_close=float(data.get("sl_close", data.get("sl", 0.0))),
+            tp_close=float(data.get("tp_close", data.get("tp", 0.0))),
         )
     except KeyError as exc:
         raise EventError(f"missing field {exc.args[0]}") from None

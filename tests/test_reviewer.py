@@ -124,3 +124,11 @@ def test_claude_refusal_and_bad_output_raise(make_event):
     client, _, _ = fake_client(json.dumps(GOOD), stop_reason="max_tokens")
     with pytest.raises(ReviewError, match="max_tokens"):
         asyncio.run(claude(client).review(trade))
+
+
+def test_rules_widened_stop_is_poor_and_a_trailed_stop_is_noted(make_event):
+    widened = review({"close_price": 2341.0, "profit": -90.0, "reason": "sl", "sl_close": 2341.0}, make_event)
+    assert widened["verdict"] == "poor" and "widened_stop" in widened["rule_flags"]
+    trailed = review({"close_price": 2356.0, "profit": 60.0, "reason": "sl", "sl_close": 2356.0}, make_event)
+    assert "moved the stop in the trade's favour" in trailed["went_right"]
+    assert trailed["verdict"] == "good"                            # +1R against the opening stop

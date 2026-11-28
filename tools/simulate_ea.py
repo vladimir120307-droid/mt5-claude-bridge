@@ -48,7 +48,7 @@ def make_event(ticket: int, rng: random.Random, now_ms: int) -> dict:
         "volume": volume, "open_price": entry, "close_price": exit_,
         "open_time_ms": now_ms - held_ms, "close_time_ms": now_ms,
         "profit": profit, "commission": round(2 * commission * volume, 2), "swap": 0.0,
-        "sl": sl, "tp": tp, "reason": reason, "magic": 0, "comment": f"[{reason}]",
+        "sl": sl, "tp": tp, "sl_close": sl, "tp_close": tp, "reason": reason, "magic": 0, "comment": f"[{reason}]",
         "account": 5012345, "server": "Demo-Server",
     }
 

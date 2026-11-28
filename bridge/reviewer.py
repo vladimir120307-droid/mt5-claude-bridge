@@ -47,8 +47,10 @@ SYSTEM = """You review one closed MetaTrader 5 trade for a trader's audit log.
 Judge the process, not the result: a loss that respected the stop and the plan can be good, a winner
 taken without a stop is poor. Use only the facts given. When something you would need is missing
 (bars around the trade, the trader's written rules), say so in missed_setup and lower your confidence.
+sl and tp are the levels the position opened with; sl_close and tp_close are the levels at the close,
+which differ when the trader moved them. r_multiple is measured against the opening stop.
 summary: one sentence under 160 characters, plain words, no markdown.
-rule_flags: short snake_case labels such as no_stop_loss, loss_beyond_stop, early_exit, oversized, chased_entry."""
+rule_flags: short snake_case labels such as no_stop_loss, widened_stop, loss_beyond_stop, early_exit, oversized, chased_entry."""
 
 # The SDK already retries these with backoff (max_retries); what still fails after that is retried
 # again by the bridge, a few times, before it falls back to the rule reviewer.
@@ -114,6 +116,13 @@ class RuleReviewer:
         else:
             wrong.append("no stop loss on the position")
             flags.append("no_stop_loss")
+        if trade.sl and trade.sl_close and abs(trade.sl_close - trade.sl) > 1e-9:
+            tighter = trade.sl_close > trade.sl if trade.side == "buy" else trade.sl_close < trade.sl
+            if tighter:
+                right.append("moved the stop in the trade's favour")
+            else:
+                wrong.append("widened the stop after entry")
+                flags.append("widened_stop")
         if trade.reason == "tp":
             right.append("closed at the take profit")
         if trade.reason == "so":
@@ -133,7 +142,7 @@ class RuleReviewer:
             wrong.append("costs took over a quarter of the gross profit")
             flags.append("high_costs")
 
-        if {"no_stop_loss", "stop_out", "loss_beyond_stop"} & set(flags):
+        if {"no_stop_loss", "widened_stop", "stop_out", "loss_beyond_stop"} & set(flags):
             verdict = "poor"
         elif trade.reason == "tp" or (r is not None and r >= 1):
             verdict = "good"

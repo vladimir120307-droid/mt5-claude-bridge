@@ -5,3 +5,5 @@ demo_root/
 *.db
 *.db-wal
 *.db-shm
+*.ex5
+*.log

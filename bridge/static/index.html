@@ -131,7 +131,7 @@ function renderDetail() {
       <span class="muted">(${esc(r.confidence)} confidence, ${esc(it.reviewer)}, ${(it.latency_ms / 1000).toFixed(1)} s)</span></h2>
     <div>${esc(r.summary)}</div>
     <div class="muted">Entry ${t.open_price} at ${esc(t.open_time)}, exit ${t.close_price} at ${esc(t.close_time)};
-      stop ${t.sl || "none"}, target ${t.tp || "none"}; held ${t.held_minutes ?? "-"} min.</div>
+      stop ${t.sl || "none"}${t.sl_close && t.sl_close !== t.sl ? " (moved to " + t.sl_close + ")" : ""}, target ${t.tp || "none"}; held ${t.held_minutes ?? "-"} min.</div>
     <div class="cols">
       <div><h3>Went right</h3>${list(r.went_right)}</div>
       <div><h3>Went wrong</h3>${list(r.went_wrong)}</div>

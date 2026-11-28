@@ -60,3 +60,10 @@ def test_atomic_write_leaves_no_temp_file(tmp_path, make_event):
     assert [p.name for p in tmp_path.iterdir()] == ["1001.json"]
     reply = json.loads(target.read_text(encoding="utf-8"))
     assert reply["verdict"] == "good" and reply["ticket"] == 1001 and reply["latency_ms"] == 1800
+
+
+def test_closing_stop_defaults_to_the_opening_one(make_event):
+    t = parse_event(make_event())
+    assert (t.sl_close, t.tp_close) == (2344.0, 2362.0)
+    moved = parse_event(make_event(sl_close=2356.0))
+    assert moved.sl_close == 2356.0 and moved.r_multiple == 2.0    # R still counts from the opening stop
