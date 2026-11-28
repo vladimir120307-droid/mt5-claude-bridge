@@ -1,0 +1,6 @@
+anthropic>=0.84
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.6
+# optional: live positions in the MCP server (Windows, running terminal)
+# MetaTrader5>=5.0.45

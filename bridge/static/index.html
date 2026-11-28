@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Bridge</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1c2430; --muted: #667085; --line: #e4e7ec;
+    --good: #12805c; --ok: #a15c07; --poor: #c0362c; --accent: #2f5bd3; --chip: #eef2f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --panel: #171c25; --text: #e6e9ef; --muted: #98a2b3; --line: #273041;
+      --good: #3ecf8e; --ok: #f1b54a; --poor: #ff6b5f; --accent: #7a9cff; --chip: #212938;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+           border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; }
+  h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--chip); color: var(--muted); }
+  .pill.on { color: var(--good); } .pill.off { color: var(--poor); }
+  main { padding: 18px 20px; display: grid; gap: 16px; max-width: 1400px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { color: var(--muted); font-size: 12px; } .tile .v { font-size: 20px; font-weight: 650; margin-top: 2px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel); }
+  td.sum { white-space: normal; min-width: 280px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.row { cursor: pointer; } tr.row:hover, tr.row.sel { background: var(--chip); }
+  .v-good { color: var(--good); font-weight: 650; } .v-acceptable { color: var(--ok); font-weight: 650; }
+  .v-poor { color: var(--poor); font-weight: 650; } .pos { color: var(--good); } .neg { color: var(--poor); }
+  #detail { padding: 14px 16px; display: grid; gap: 10px; }
+  #detail h2 { font-size: 15px; margin: 0; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .cols h3 { font-size: 12px; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+  ul { margin: 0; padding-left: 18px; }
+  .flag { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 6px; background: var(--chip); font-size: 12px; }
+  .muted { color: var(--muted); }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trade Bridge</h1>
+  <span id="status" class="pill">checking the bridge...</span>
+  <span class="muted" id="updated"></span>
+</header>
+<main>
+  <section class="tiles" id="tiles"></section>
+  <section class="card scroll">
+    <table>
+      <thead><tr>
+        <th>Closed (UTC)</th><th>Deal</th><th>Symbol</th><th>Side</th><th class="num">Lots</th>
+        <th class="num">Net</th><th class="num">R</th><th>Closed by</th><th>Verdict</th><th>Reviewer</th><th>Summary</th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="11" class="empty">No closed trades yet.</td></tr></tbody>
+    </table>
+  </section>
+  <section class="card" id="detail"><span class="muted">Pick a trade to see its full review.</span></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let selected = null, items = [];
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+function num(v, digits = 2, signed = false) {
+  if (v === null || v === undefined) return "-";
+  const s = Number(v).toFixed(digits);
+  return signed && v > 0 ? "+" + s : s;
+}
+function tile(k, v) { return `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`; }
+
+async function getJSON(url) {
+  const r = await fetch(url, {cache: "no-store"});
+  if (!r.ok) throw new Error(url + " " + r.status);
+  return r.json();
+}
+
+function renderStatus(s) {
+  const el = $("status");
+  el.className = "pill " + (s.online ? "on" : "off");
+  el.textContent = s.online ? `bridge online, ${s.reviewer}, queue ${s.queue}` : `bridge offline: ${s.reason || "stopped"}`;
+}
+
+function renderStats(st) {
+  $("tiles").innerHTML = [
+    tile("Closed trades", st.trades),
+    tile("Reviewed", `${st.reviewed}${st.pending ? " (+" + st.pending + " waiting)" : ""}`),
+    tile("Good / OK / Poor", `${st.verdicts.good} / ${st.verdicts.acceptable} / ${st.verdicts.poor}`),
+    tile("Win rate", st.win_rate === null ? "-" : Math.round(st.win_rate * 100) + "%"),
+    tile("Net", num(st.net, 2, true)),
+    tile("Avg review time", st.avg_latency_ms === null ? "-" : (st.avg_latency_ms / 1000).toFixed(1) + " s"),
+  ].join("");
+}
+
+function renderRows() {
+  if (!items.length) { $("rows").innerHTML = `<tr><td colspan="11" class="empty">No closed trades yet.</td></tr>`; return; }
+  $("rows").innerHTML = items.map(it => {
+    const t = it.trade, r = it.review;
+    const verdict = r ? `<span class="v-${r.verdict}">${r.verdict}</span>` : `<span class="muted">waiting</span>`;
+    return `<tr class="row ${it.ticket === selected ? "sel" : ""}" data-t="${it.ticket}">
+      <td>${esc(t.close_time.replace("T", " ").replace("+00:00", ""))}</td><td>${it.ticket}</td>
+      <td>${esc(t.symbol)}</td><td>${esc(t.side)}</td><td class="num">${num(t.volume)}</td>
+      <td class="num ${t.net >= 0 ? "pos" : "neg"}">${num(t.net, 2, true)}</td>
+      <td class="num">${t.r_multiple === null ? "-" : num(t.r_multiple, 2, true)}</td>
+      <td>${esc(t.reason)}</td><td>${verdict}</td><td class="muted">${esc(it.reviewer || "")}</td>
+      <td class="sum">${esc(r ? r.summary : "")}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => { selected = Number(tr.dataset.t); renderRows(); renderDetail(); });
+}
+
+function list(xs) { return xs && xs.length ? "<ul>" + xs.map(x => `<li>${esc(x)}</li>`).join("") + "</ul>" : `<span class="muted">nothing</span>`; }
+
+function renderDetail() {
+  const it = items.find(i => i.ticket === selected);
+  if (!it) return;
+  const t = it.trade, r = it.review;
+  if (!r) { $("detail").innerHTML = `<h2>Deal ${it.ticket}</h2><span class="muted">Waiting for its review.</span>`; return; }
+  $("detail").innerHTML = `
+    <h2>Deal ${it.ticket}: ${esc(t.side)} ${esc(t.symbol)} ${num(t.volume)} lots, <span class="v-${r.verdict}">${r.verdict}</span>
+      <span class="muted">(${esc(r.confidence)} confidence, ${esc(it.reviewer)}, ${(it.latency_ms / 1000).toFixed(1)} s)</span></h2>
+    <div>${esc(r.summary)}</div>
+    <div class="muted">Entry ${t.open_price} at ${esc(t.open_time)}, exit ${t.close_price} at ${esc(t.close_time)};
+      stop ${t.sl || "none"}, target ${t.tp || "none"}; held ${t.held_minutes ?? "-"} min.</div>
+    <div class="cols">
+      <div><h3>Went right</h3>${list(r.went_right)}</div>
+      <div><h3>Went wrong</h3>${list(r.went_wrong)}</div>
+      <div><h3>Missed setup</h3><div>${esc(r.missed_setup) || '<span class="muted">nothing</span>'}</div></div>
+    </div>
+    <div>${(r.rule_flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join("")}</div>
+    ${it.error ? `<div class="muted">Claude was not used for this one: ${esc(it.error)}</div>` : ""}`;
+}
+
+async function refresh() {
+  try {
+    const [st, stats, rows] = await Promise.all([getJSON("/api/status"), getJSON("/api/stats"), getJSON("/api/reviews?limit=100")]);
+    renderStatus(st); renderStats(stats); items = rows; renderRows(); renderDetail();
+    $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    $("status").className = "pill off"; $("status").textContent = "dashboard lost the server";
+  }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
