@@ -84,7 +84,8 @@ dashboard API.
 ## Limits
 
 - The Claude reviewer is tested against a mocked API; the screenshot shows the rule reviewer.
-- The EA has not been compiled on this machine yet: MetaTrader 5 is not installed here.
+- The EA compiles in MetaEditor 5 (build 6361) with 0 errors and 0 warnings. It has not yet run
+  against a live or demo account here, so closing a real trade end to end is still to be shown.
 - Bars around the trade are not sent yet. The prompt takes them (`context["bars"]`); the next step is
   reading M15 bars with the `MetaTrader5` package when the trade arrives.
 - Windows only on the MetaTrader side, like MetaTrader 5 itself.
